@@ -1,0 +1,39 @@
+Import-Module ActiveDirectory
+
+$csv = Import-Csv "C:\utilisateurs.csv"
+$mdp = ConvertTo-SecureString "Azerty_2025!" -AsPlainText -Force
+
+$TousGroupes = $csv | ForEach-Object {
+    $_.groupe1, $_.groupe2, $_.groupe3, $_.groupe4, $_.groupe5, $_.groupe6
+} | Where-Object { $_ -ne "" } | Sort-Object -Unique
+
+foreach ($g in $TousGroupes) {
+    if (-not (Get-ADGroup -Filter "Name -eq '$g'" -ErrorAction SilentlyContinue)) {
+        New-ADGroup -Name $g -GroupScope Global -Path "CN=Users,DC=laplateforme,DC=io"
+    }
+}
+
+foreach ($u in $csv) {
+    $sam = "$($u.prenom.Substring(0,1).ToLower())$($u.nom.ToLower())"
+
+    if (-not (Get-ADUser -Filter "SamAccountName -eq '$sam'" -ErrorAction SilentlyContinue)) {
+        New-ADUser `
+            -Name "$($u.prenom) $($u.nom)" `
+            -GivenName $u.prenom `
+            -Surname $u.nom `
+            -SamAccountName $sam `
+            -AccountPassword $mdp `
+            -Enabled $true `
+            -ChangePasswordAtLogon $true `
+            -Path "CN=Users,DC=laplateforme,DC=io"
+    }
+
+    $Groupes = @(
+        $u.groupe1, $u.groupe2, $u.groupe3,
+        $u.groupe4, $u.groupe5, $u.groupe6
+    ) | Where-Object { $_ -ne "" }
+
+    foreach ($g in $Groupes) {
+        Add-ADGroupMember -Identity $g -Members $sam -ErrorAction SilentlyContinue
+    }
+}
